@@ -1,0 +1,140 @@
+from selenium import webdriver  # pip install selenium
+from selenium.webdriver.chrome.options import Options
+from notifypy import Notify
+from bs4 import BeautifulSoup
+from datetime import datetime
+
+#pip install beautifulsoup4
+import os
+
+def notify():
+    notification = Notify()
+    notification.title = "Extracting Data"
+    notification.message = "Extracting data from Amazon"
+    notification.send() 
+
+def get_data():
+    options = Options()
+    # options.add_argument("--headless")
+    # options.add_argument("--proxy-server=gate.nodemaven.com:8080")
+
+    user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36"
+    options.add_argument(f"user-agent={user_agent}")
+
+    # Initialize Chrome driver with options
+    driver = webdriver.Chrome(options=options)
+    with open("products.txt") as f:
+        products = f.readlines()
+
+    # Initialize Chrome driver
+    driver = webdriver.Chrome(options=options)
+
+    i = 0
+    for product in products:
+        driver.get(product.strip())  # Make sure to strip whitespace/newlines
+        i += 1
+        page_source = driver.page_source
+        with open(f"data/{i}.html", "w", encoding="utf-8") as f:
+            f.write(page_source)
+
+
+
+def extract_data():
+    files = os.listdir("data")
+    
+    with open("finaldata.txt", "w", encoding="utf-8") as f_out:  # Open once in write mode
+        for file in files:
+            print(f"\n{file}")
+            with open(f"data/{file}", encoding="utf-8") as f:
+                content = f.read()
+
+            soup = BeautifulSoup(content, 'html.parser')  
+            time = datetime.now()
+
+            # --- Extract product title ---
+            title_tag = soup.find(id="productTitle")
+            if title_tag:
+                title = title_tag.get_text(strip=True)
+                print("Product:", title)
+            else:
+                title = "Product title not found"
+                print(title)
+
+            # --- Extract product price ---
+            price_container = soup.find("span", class_="a-price")
+            price = "Price not found"
+            if price_container:
+                whole = price_container.find("span", class_="a-price-whole")
+                decimal = price_container.find("span", class_="a-price-fraction")
+                if whole:
+                    price = whole.get_text(strip=True).replace(",", "")
+                    if decimal:
+                        price += decimal.get_text(strip=True)
+                print("Price:", price)
+            else:
+                print("Price not found.")
+
+
+
+           # --- Extract ASIN ---
+            asin = "ASIN not found"
+
+            # Try common table formats
+            table = soup.find("table", {"id": "productDetails_techSpec_section_1"}) or \
+                    soup.find("table", {"id": "productDetails_detailBullets_sections1"}) or \
+                    soup.find("table", class_="prodDetAttrValue")
+
+            if table:
+                rows = table.find_all("tr")
+                for row in rows:
+                    header = row.find("th")
+                    data = row.find("td")
+                    if header and data and "ASIN" in header.get_text(strip=True):
+                        asin = data.get_text(strip=True)
+                        break
+
+            # Fallback: Try bullet list section
+            if asin == "ASIN not found":
+                bullets = soup.select("#detailBullets_feature_div li")
+                for item in bullets:
+                    spans = item.find_all("span")
+                    if len(spans) >= 2:
+                        label = spans[0].get_text(strip=True)
+                        value = spans[1].get_text(strip=True)
+                        if "ASIN" in label:
+                            asin = value
+                            break
+            # 3. Try <meta name="ASIN">
+            if asin == "ASIN not found":
+                meta_asin = soup.find("meta", {"name": "ASIN"})
+                if meta_asin and meta_asin.get("content"):
+                    asin = meta_asin["content"]
+
+            # 4. Try regex from URL in content
+            if asin == "ASIN not found":
+                import re
+                match = re.search(r'/dp/([A-Z0-9]{10})', content)
+                if match:
+                   asin = match.group(1)
+            
+            print("ASIN:", asin)
+
+            # --- Write cleaned data ---
+            f_out.write(f"{title}~~{price}~~{asin}~~{time}\n")
+
+
+if __name__ == "__main__":
+    
+    # notify()
+    get_data()
+    extract_data()  
+
+ extraaaaaaaaaaaaaaaaaa
+ JBL Tune 770NC Wireless Over Ear ANC Headphones with Mic, Upto 70 Hrs Battery, Speed Charge : 5 min Charge Gives up to 3H of Playback, Google Fast Pair, Dual Pairing, BT 5.3 (Black)~~5999.00~~B09CYX92NB~~2025-07-25 19:49:17.542152
+Sony 139 cm (55 inches) BRAVIA 2 4K Ultra HD Smart LED Google TV K-55S25B (Black)~~56990.00~~B0D3DWFY54~~2025-07-25 19:49:24.553493
+Emporio Armani Renato Analog Blue Dial Men's Watch - AR2448~~26995.00~~B00404KCGY~~2025-07-25 19:49:31.269308
+
+https://www.amazon.in/JBL-Wireless-Headphones-Speedcharge-Customize/dp/B09CYX92NB/ref=sr_1_4?crid=1GU53RGUK6JC0&dib=eyJ2IjoiMSJ9.aRZxBqTcX-BXA6ojFustRNGQ2kHqCPQQatgFfLREPo0pf3CWzP9Fmmxh_HJeFvi1emqRpy7DAtzRpkim5yT2Bz7Zb8OBleTS1kBJf1NXPKON3qtkH3Dmaxf5bKw7g49KtvsxHjbixjFa0-TfIDowIsEx7vNQgSmfC-giZrgT-6lOlbkY1VedaZHkR9FsgW5YQDDm9HVfZ1XQO80uw8pHzl__JS9AtQ_McW687wLqRWo.NpEzz0QmpyQT1jgUUWa0RPtxSQ4I2R6U3oKgt0N7KqQ&dib_tag=se&keywords=headphones%2Bjbl&nsdOptOutParam=true&qid=1753381478&sprefix=headphones%2Bjb%2Caps%2C259&sr=8-4&th=1
+https://www.amazon.in/Sony-inches-BRAVIA-Google-K-55S25B/dp/B0D3DWFY54/ref=sr_1_13?crid=1ZRW5LGKNG1SN&dib=eyJ2IjoiMSJ9.H17tchc2GVeDqs-vo3unv2s5DR9kaMW9nv6nhpaJM1gPQc3NuIBW9slAzEGB-pBZ5Ue4bi6e6TCBDLGY-RX9_qrkMFBvS0EKapKBZrWKtQ-2aq3Lj1RXnmxJQs0WaABZ5JchuFPGyyl_s5DWFXOg1sJl5CqaurNgR3uYcoaSazEBz69KRusygYpWUUw3xvzCdLk7v2eLiaP2k2Za4a8QSDnne93F4CXAWIn96S3s5zs.EgxWYr8fCryCu9XBg1Cb68d3FeMsqsoo_saiPfkDzbE&dib_tag=se&keywords=tv&qid=1753366457&sprefix=tv%2Caps%2C227&sr=8-13&th=1
+https://www.amazon.in/Emporio-Armani-Analog-Blue-Watch-AR2448/dp/B00404KCGY/ref=sr_1_4_sspa?crid=U1QHSLXNHAJD&dib=eyJ2IjoiMSJ9.Q3LozrTa9sueSEWcOuBVHWz1X_q6Nxv3TKNxBNoMPqlKNLsRQBpzLgVxEShmBPVMRvAWMjq_e2dOnq40CExzmzSj12KzBEtBfcau-dx2EkjOaNWoCuZB16FDOmadff3GUmbQygWeO85BISubIpUgr1VkRSqVBWVmT3bNfYa5FxGbkUaf2K3zpQ1ekv_i0pD3Bdw4oaAhQ1dwn0khIWhrvbEK34i8s4e3JtCvwJowl3XuAo9QHxwUpZpuF6iL1_URsXJsx30estCtUNkyw4CcZmz-6S0ow7v9b0rOeEplydg.GtUrBgUdiFLPfKSWgm42vfKsIfF6J-RA40D_1hdL4WM&dib_tag=se&keywords=emporio%2Barmani%2Bsilver%2Bwatch%2Bmen&nsdOptOutParam=true&qid=1753368862&sprefix=emporio%2Barmani%2Bsilver%2Bwatch%2Bme%2Caps%2C328&sr=8-4-spons&sp_csd=d2lkZ2V0TmFtZT1zcF9hdGY&th=1
+     
